@@ -18,6 +18,38 @@ class SemanticContract(unittest.TestCase):
         self.assertLess(embedded.index('最高优先级契约'),embedded.index('【等级】'))
         for phrase in ['首个完整语义单元','全文语义融合机制','独立复述原文','原作者','反向语义检查','人话-GPT语转换器做好了','反例（禁止）']:
             self.assertIn(phrase,embedded)
+
+    def test_direct_question_keeps_speaker_and_addressee_in_both_passes(self):
+        source = '你要让你的GPT学习龙语吗'
+        profiles = [('dragon', style) for style in sorted(server.STYLES)]
+        profiles += [('fish', None), ('cat', None)]
+        for mode, style in profiles:
+            for recursive in (False, True) if mode == 'dragon' else (False,):
+                with self.subTest(mode=mode, style=style, recursive=recursive):
+                    calls = []
+
+                    def fake(config, system, user):
+                        instructions, payload = user.split('\n', 1)
+                        calls.append((system, instructions, json.loads(payload)))
+                        return {'text': '模拟结果'}
+
+                    data = {'raw': source, 'mode': mode, 'config': {}, 'audit': True}
+                    if mode == 'dragon':
+                        data.update(style=style, recursive=recursive, level=5)
+                    self.assertTrue(server.convert(data, fake)['reviewed'])
+                    generation, review = calls
+                    self.assertIn('原发话者与受话者', generation[0])
+                    self.assertIn(source, generation[0])
+                    self.assertIn('直接问句仍向原受话者发问', generation[1])
+                    self.assertIn('“你的 GPT”仍归原受话者', review[0])
+                    self.assertEqual(review[2]['draft'], '模拟结果')
+                    for _, _, payload in calls:
+                        self.assertEqual(payload['source_text'], source)
+                        self.assertEqual(payload['mode'], mode)
+                        if mode == 'dragon':
+                            self.assertEqual(payload['style'], style)
+                            self.assertEqual(payload['recursive'], recursive)
+
     def test_cases_reach_both_passes(self):
         cases=json.loads((ROOT/'semantic_cases.json').read_text(encoding='utf-8'))
         self.assertGreaterEqual(len(cases),10)
