@@ -8,7 +8,12 @@ class SemanticContract(unittest.TestCase):
     def test_prompt_sync(self):
         html=(ROOT/'docs/index.html').read_text(encoding='utf-8')
         self.assertEqual(html,(ROOT/'index.html').read_text(encoding='utf-8'))
-        embedded=json.loads(re.search(r'let initialPrompt=("(?:\\.|[^"\\])*")',html).group(1))
+        specs=json.loads(re.search(r'/\* MODE_SPECS \*/(.*?)/\* END_MODE_SPECS \*/',html).group(1))
+        self.assertEqual(specs, {
+            mode: {'prompt': server.PROMPTS[mode], 'generate': spec['generate'], 'review': spec['review']}
+            for mode, spec in server.MODES.items()
+        })
+        embedded=specs['dragon']['prompt']
         self.assertEqual(embedded,server.DEFAULT_PROMPT)
         self.assertLess(embedded.index('最高优先级契约'),embedded.index('【等级】'))
         for phrase in ['首个完整语义单元','全文语义融合机制','独立复述原文','原作者','反向语义检查','人话-GPT语转换器做好了','反例（禁止）']:

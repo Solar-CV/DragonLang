@@ -30,6 +30,40 @@ class Tests(unittest.TestCase):
         for p in ['chat','responses','anthropic','gemini']:
             with self.subTest(p=p):
                 result=server.invoke(self.config(p),'SYSTEM','USER');self.assertIn('模拟',result['text']);path,body,headers=self.mock.requests[-1];self.assertNotIn('ignore',result['text']);self.assertIn('SYSTEM',json.dumps(body));self.assertIn('USER',json.dumps(body));self.assertIn('fake-key',str(headers))
+    def test_every_mode_with_every_protocol(self):
+        fields={
+            'chat': lambda b: (b['messages'][0]['content'], b['messages'][1]['content']),
+            'responses': lambda b: (b['instructions'], b['input']),
+            'anthropic': lambda b: (b['system'], b['messages'][0]['content']),
+            'gemini': lambda b: (b['systemInstruction']['parts'][0]['text'], b['contents'][0]['parts'][0]['text']),
+        }
+        for mode,spec in server.MODES.items():
+            for provider,extract in fields.items():
+                with self.subTest(mode=mode,provider=provider):
+                    data=self.data()
+                    del data['prompt']
+                    data.update(mode=mode,config=self.config(provider),audit=True)
+                    start=len(self.mock.requests)
+                    self.assertTrue(server.convert(data)['reviewed'])
+                    first,second=[extract(body) for _,body,_ in self.mock.requests[start:]]
+                    self.assertEqual(first[0],server.PROMPTS[mode].strip())
+                    self.assertEqual(second[0],first[0]+'\n\n'+spec['review'])
+                    settings=json.loads(first[1].split('\n',1)[1])
+                    review=json.loads(second[1].split('\n',1)[1])
+                    self.assertEqual(settings['mode'],mode)
+                    self.assertEqual(settings['source_text'],data['raw'])
+                    self.assertEqual('style' in settings,mode=='dragon')
+                    self.assertTrue(review.pop('draft'))
+                    self.assertEqual(settings,review)
+    def test_mode_prompt_endpoint(self):
+        for mode,prompt in server.PROMPTS.items():
+            with urllib.request.urlopen(self.url+'/api/prompt?mode='+mode) as r:
+                self.assertEqual(json.load(r)['prompt'],prompt)
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(self.url+'/api/prompt?mode=other')
+        self.assertEqual(error.exception.code,400)
+        with self.assertRaisesRegex(ValueError,'未知转换风格'):
+            server.convert({**self.data(),'mode':'other'})
     def test_two_pass(self):
         d=self.data();d['audit']=True;start=len(self.mock.requests);out=server.convert(d);self.assertTrue(out['reviewed']);self.assertEqual(len(self.mock.requests)-start,2);self.assertIn('审校结果',out['text']);self.assertIn('把按钮改蓝色',self.mock.requests[-1][1]['messages'][1]['content'])
     def test_fallback(self):
