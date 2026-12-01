@@ -126,7 +126,7 @@ def main():
         if a.port and e.errno in (48,98,10048):
             print(f'端口 {a.port} 已占用，自动选择可用端口。',flush=True); server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
         else: raise
-    url=f'http://127.0.0.1:{server.server_port}'; print('DragonLang V3  '+url,flush=True)
+    url=f'http://127.0.0.1:{server.server_port}'; print('DragonLang V3.1  '+url,flush=True)
     if not a.no_browser: webbrowser.open(url)
     try: server.serve_forever()
     except KeyboardInterrupt: pass
