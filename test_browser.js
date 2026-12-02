@@ -8,8 +8,23 @@ const document={
  },
  querySelectorAll(){return []},
 };
-const ctx=vm.createContext({URL,performance,setTimeout,clearTimeout,AbortController,document,location:{hostname:''}});
+const ctx=vm.createContext({URL,URLSearchParams,performance,setTimeout,clearTimeout,AbortController,document,location:{hostname:''}});
 vm.runInContext(src,ctx);
+const grokDocument={
+ getElementById(id){
+  if(!elements.has('grok:'+id))elements.set('grok:'+id,{style:{},value:''});
+  return elements.get('grok:'+id);
+ },
+ querySelectorAll(){return []},
+ documentElement:{dataset:{}},
+};
+const grokCtx=vm.createContext({URL,URLSearchParams,performance,setTimeout,clearTimeout,AbortController,document:grokDocument,location:{hostname:'',search:'?mode=grok'}});
+vm.runInContext(src,grokCtx);
+assert.equal(grokDocument.getElementById('mode').value,'grok');
+assert.equal(grokDocument.documentElement.dataset.mode,'grok');
+assert.match(grokDocument.getElementById('prompt').value,/本小姐/);
+assert.match(grokDocument.getElementById('voicePortrait').src,/characters\/grok\.jpg/);
+assert.equal(grokDocument.getElementById('voiceCaption').textContent,'黑金红里，X 形巨斧');
 const element=id=>document.getElementById(id);
 const specs=ctx.modeSpecs();
 element('key').value='fake-key';
@@ -35,6 +50,15 @@ assert.equal(element('prompt').value,specs.dragon.prompt);
 element('mode').value='fish';
 element('mode').onchange();
 assert.equal(element('prompt').value,'edited fish');
+element('mode').value='grok';
+element('mode').onchange();
+assert.equal(element('prompt').value,specs.grok.prompt);
+assert.match(element('run').textContent,/Grok/);
+assert.match(specs.grok.generate,/本小姐/);
+assert.match(specs.grok.generate,/你说「我让你」/);
+assert.match(specs.grok.review,/本小姐来帮你/);
+assert.match(specs.grok.prompt,/同一发言视角/);
+for (const name of Object.keys(specs)) assert.match(specs[name].prompt,/你说「我让你」/);
 const c={base:'https://example.test/v1',model:'mock-model',key:'test-key',limit:4096,role:'system',tokenField:'max_tokens'};
 const cases=[['chat','/chat/completions',{choices:[{message:{content:'chat'},finish_reason:'stop'}]}],['responses','/responses',{status:'completed',output:[{type:'message',content:[{type:'output_text',text:'responses'}]}]}],['anthropic','/messages',{content:[{type:'text',text:'anthropic'}],stop_reason:'end_turn'}],['gemini','/models/mock-model:generateContent',{candidates:[{content:{parts:[{thought:true,text:'hidden'},{text:'gemini'}]},finishReason:'STOP'}]}]];
 (async()=>{for(const [p,path,response] of cases){const r=ctx.apiRequest({...c,provider:p},'SYSTEM','USER');assert.equal(r.url,c.base+path);assert.ok(JSON.stringify(r.body).includes('SYSTEM'));assert.ok(JSON.stringify(r.body).includes('USER'));assert.equal(ctx.parseAPI(p,response).text,p);}

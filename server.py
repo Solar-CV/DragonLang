@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT=Path(__file__).resolve().parent
 TOKEN=secrets.token_urlsafe(32)
 MODES=json.loads((ROOT/'modes.json').read_text(encoding='utf-8'))
+CHARACTER_FILES={'/characters/dragon.jpg':'dragon.jpg','/characters/fish.jpg':'fish.jpg','/characters/cat.jpg':'cat.jpg','/characters/grok.jpg':'grok.jpg'}
 PROMPTS={mode:(ROOT/spec['prompt_file']).read_text(encoding='utf-8') for mode,spec in MODES.items()}
 DEFAULT_PROMPT=PROMPTS['dragon']
 STYLES={'classic','academic','logical','meta','engineering'}
@@ -100,12 +101,16 @@ class Handler(BaseHTTPRequestHandler):
     def host_ok(self): return self.headers.get('Host')==f'127.0.0.1:{self.server.server_port}'
     def do_GET(self):
         if not self.host_ok(): return self.reply(403,{'error':'仅允许本机访问'})
-        if self.path=='/': return self.reply(200,(ROOT/'docs'/'index.html').read_text(encoding='utf-8').replace('__SESSION_TOKEN__',TOKEN),'text/html; charset=utf-8')
         path=urllib.parse.urlsplit(self.path)
+        if path.path=='/': return self.reply(200,(ROOT/'docs'/'index.html').read_text(encoding='utf-8').replace('__SESSION_TOKEN__',TOKEN),'text/html; charset=utf-8')
         if path.path=='/api/prompt':
             mode=urllib.parse.parse_qs(path.query,keep_blank_values=True).get('mode',['dragon'])[0]
             if mode not in PROMPTS: return self.reply(400,{'error':'未知转换风格'})
             return self.reply(200,{'prompt':PROMPTS[mode]})
+        portrait=CHARACTER_FILES.get(urllib.parse.unquote(path.path))
+        if portrait:
+            file=ROOT/'docs'/'characters'/portrait
+            if file.is_file(): return self.reply(200, file.read_bytes(), 'image/jpeg')
         return self.reply(404,{'error':'Not found'})
     def do_POST(self):
         if not self.host_ok() or self.headers.get('Origin')!=f'http://127.0.0.1:{self.server.server_port}' or self.headers.get('X-Dragon-Token')!=TOKEN: return self.reply(403,{'error':'请求来源未授权'})
@@ -126,7 +131,7 @@ def main():
         if a.port and e.errno in (48,98,10048):
             print(f'端口 {a.port} 已占用，自动选择可用端口。',flush=True); server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
         else: raise
-    url=f'http://127.0.0.1:{server.server_port}'; print('DragonLang V3.2  '+url,flush=True)
+    url=f'http://127.0.0.1:{server.server_port}'; print('DragonLang V4.1  '+url,flush=True)
     if not a.no_browser: webbrowser.open(url)
     try: server.serve_forever()
     except KeyboardInterrupt: pass

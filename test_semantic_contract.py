@@ -22,7 +22,7 @@ class SemanticContract(unittest.TestCase):
     def test_direct_question_keeps_speaker_and_addressee_in_both_passes(self):
         source = '你要让你的GPT学习龙语吗'
         profiles = [('dragon', style) for style in sorted(server.STYLES)]
-        profiles += [('fish', None), ('cat', None)]
+        profiles += [('fish', None), ('cat', None), ('grok', None)]
         for mode, style in profiles:
             for recursive in (False, True) if mode == 'dragon' else (False,):
                 with self.subTest(mode=mode, style=style, recursive=recursive):
@@ -76,4 +76,22 @@ class SemanticContract(unittest.TestCase):
                         self.assertEqual(calls[1][1]['draft'],'模拟初稿')
                         self.assertEqual(result['text'],'模拟修订')
                         self.assertTrue(result['reviewed'])
+
+    def test_speaker_direction_is_explicit(self):
+        for mode, prompt in server.PROMPTS.items():
+            self.assertIn('你说「我让你」', prompt)
+            self.assertIn('你说「我让你」', server.MODES[mode]['generate'])
+            self.assertIn('你说「我让你」', server.MODES[mode]['review'])
+            self.assertNotIn('\n', server.MODES[mode]['generate'])
+        grok = server.PROMPTS['grok']
+        for phrase in ('本小姐', '杂鱼', '帮本小姐', '本小姐让你', '才不是', '别误会', '同一发言视角', '你让本小姐', '本小姐来帮你'):
+            self.assertIn(phrase, grok)
+        self.assertIn('本小姐', server.MODES['grok']['generate'])
+        self.assertIn('帮本小姐', server.MODES['grok']['review'])
+
+    def test_v4_page_shell(self):
+        html = (ROOT / 'docs/index.html').read_text(encoding='utf-8')
+        self.assertEqual(html, (ROOT / 'index.html').read_text(encoding='utf-8'))
+        for phrase in ('V4.1', 'Grok娘', 'value="grok"', 'data-mode="dragon"', 'class="bat bat-a"', 'id="voiceCard"', 'id="voicePortrait"', 'characters/dragon.jpg', 'characters/fish.jpg', 'characters/cat.jpg', 'characters/grok.jpg', 'xAI Grok', 'api.x.ai'):
+            self.assertIn(phrase, html)
 if __name__=='__main__':unittest.main()

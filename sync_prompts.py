@@ -1,6 +1,7 @@
 """Embed the default prompts and copy the standalone page to the root entry."""
 import json
 import re
+import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -21,6 +22,12 @@ def main():
         raise ValueError('Expected one mode specification marker')
     docs.write_text(html, encoding='utf-8')
     (ROOT / 'index.html').write_text(html, encoding='utf-8')
+    portraits = ROOT / 'docs' / 'characters'
+    mirror = ROOT / 'characters'
+    if portraits.is_dir():
+        if mirror.exists():
+            shutil.rmtree(mirror)
+        shutil.copytree(portraits, mirror)
 
 
 if __name__ == '__main__':

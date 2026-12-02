@@ -77,6 +77,13 @@ class Tests(unittest.TestCase):
         d=self.data();d['raw']='';self.assertRaises(ValueError,server.convert,d);self.assertRaises(ValueError,server.endpoint,'http://example.com/v1','/chat/completions');self.assertRaises(ValueError,server.endpoint,'https://example.com/v1?secret=key','/chat/completions')
     def test_http(self):
         with urllib.request.urlopen(self.url+'/') as r: html=r.read().decode();self.assertIn(server.TOKEN,html);self.assertNotIn('__SESSION_TOKEN__',html)
+        with urllib.request.urlopen(self.url+'/?mode=grok') as r: self.assertIn('Grok娘', r.read().decode())
+        with urllib.request.urlopen(self.url+'/characters/grok.jpg') as r:
+            picture=r.read(); self.assertTrue(picture.startswith(b'\xff\xd8')); self.assertGreater(len(picture),1000)
+        for blocked in ('/characters/nope.jpg','/characters/../server.py','/characters/%2e%2e/server.py'):
+            with self.assertRaises(urllib.error.HTTPError) as missing:
+                urllib.request.urlopen(self.url+blocked)
+            self.assertEqual(missing.exception.code,404)
         with urllib.request.urlopen(self.url+'/api/prompt') as r:self.assertEqual(json.load(r)['prompt'],server.DEFAULT_PROMPT)
         body=json.dumps(self.data()).encode();headers={'Content-Type':'application/json','Origin':self.url,'X-Dragon-Token':server.TOKEN};req=urllib.request.Request(self.url+'/api/convert',data=body,headers=headers)
         with urllib.request.urlopen(req) as r:self.assertIn('首次结果',json.load(r)['text'])
