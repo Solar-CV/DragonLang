@@ -10,7 +10,7 @@ class SemanticContract(unittest.TestCase):
         self.assertEqual(html,(ROOT/'index.html').read_text(encoding='utf-8'))
         specs=json.loads(re.search(r'/\* MODE_SPECS \*/(.*?)/\* END_MODE_SPECS \*/',html).group(1))
         self.assertEqual(specs, {
-            mode: {'prompt': server.PROMPTS[mode], 'generate': spec['generate'], 'review': spec['review']}
+            mode: {'prompt': server.PROMPTS[mode], **{k: v for k, v in spec.items() if k != 'prompt_file'}}
             for mode, spec in server.MODES.items()
         })
         embedded=specs['dragon']['prompt']
@@ -89,9 +89,47 @@ class SemanticContract(unittest.TestCase):
         self.assertIn('本小姐', server.MODES['grok']['generate'])
         self.assertIn('帮本小姐', server.MODES['grok']['review'])
 
+    def test_cat_degree_examples(self):
+        cat = server.MODES['cat']
+        for instruction in [server.PROMPTS['cat'], cat['generate'], cat['review']]:
+            self.assertIn('很香的菜', instruction)
+            self.assertIn('极其香的菜', instruction)
+        self.assertNotIn('本喵真的很喜欢', server.PROMPTS['cat'])
+        cases = json.loads((ROOT / 'cat_degree_cases.json').read_text(encoding='utf-8'))
+        for draft, expected in cases:
+            with self.subTest(draft=draft):
+                self.assertEqual(server.cat_degree(draft), expected)
+                self.assertEqual(server.cat_degree(expected), expected)
+
+    def test_cat_degree_only_after_last_successful_call(self):
+        for mode in server.MODES:
+            for audit, fail in [(False, False), (True, False), (True, True)]:
+                with self.subTest(mode=mode, audit=audit, fail=fail):
+                    calls = []
+                    def fake(config, system, user):
+                        payload = json.loads(user.split('\n', 1)[1])
+                        calls.append(payload)
+                        self.assertEqual(payload['source_text'], '很香的菜')
+                        if len(calls) == 1:
+                            return {'text': '很香的菜'}
+                        self.assertEqual(payload['draft'], '很香的菜')
+                        if fail:
+                            raise TimeoutError()
+                        return {'text': '非常香的菜喵。'}
+                    result = server.convert(dict(mode=mode, raw='很香的菜', audit=audit, config={}), fake)
+                    self.assertEqual(len(calls), 1 + int(audit))
+                    self.assertEqual(result['reviewed'], audit and not fail)
+                    self.assertEqual(bool(result['warning']), fail)
+                    if mode == 'cat':
+                        expected = '极其香的菜喵。' if audit and not fail else '极其香的菜'
+                    else:
+                        expected = '非常香的菜喵。' if audit and not fail else '很香的菜'
+                    self.assertEqual(result['text'], expected)
+
     def test_v4_page_shell(self):
         html = (ROOT / 'docs/index.html').read_text(encoding='utf-8')
         self.assertEqual(html, (ROOT / 'index.html').read_text(encoding='utf-8'))
-        for phrase in ('V4.1', 'Grok娘', 'value="grok"', 'data-mode="dragon"', 'class="bat bat-a"', 'id="voiceCard"', 'id="voicePortrait"', 'characters/dragon.jpg', 'characters/fish.jpg', 'characters/cat.jpg', 'characters/grok.jpg', 'xAI Grok', 'api.x.ai'):
+        self.assertEqual(set(re.findall(r'<button data-voice="(\w+)"', html)), set(server.MODES))
+        for phrase in ('V4.2', 'Grok娘', 'value="grok"', 'data-mode="dragon"', 'class="bat bat-a"', 'id="voiceCard"', 'id="voicePortrait"', 'characters/dragon.jpg', 'characters/fish.jpg', 'characters/cat.jpg', 'characters/grok.jpg', 'xAI Grok', 'api.x.ai'):
             self.assertIn(phrase, html)
 if __name__=='__main__':unittest.main()

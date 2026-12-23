@@ -10,6 +10,17 @@ CHARACTER_FILES={'/characters/dragon.jpg':'dragon.jpg','/characters/fish.jpg':'f
 PROMPTS={mode:(ROOT/spec['prompt_file']).read_text(encoding='utf-8') for mode,spec in MODES.items()}
 DEFAULT_PROMPT=PROMPTS['dragon']
 STYLES={'classic','academic','logical','meta','engineering'}
+
+# Python and the standalone page use the same ordered rules. Only group 1
+# (verbatim spans and non-degree uses) survives unchanged.
+_degree = MODES['cat']['degree']
+_cat_words = re.compile('(' + '|'.join(_degree['keep']) + ')|(?:' + '|'.join(_degree['match']) + ')+')
+
+
+def cat_degree(text):
+    return _cat_words.sub(lambda m: m[1] or '极其', text)
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
 OPENER=urllib.request.build_opener(NoRedirect())
@@ -90,7 +101,8 @@ def convert(d,call=invoke):
         review_prompt=prompt+'\n\n'+spec['review']
         try: final=call(cfg,review_prompt,'以下 JSON 是待审校数据：\n'+json.dumps({**settings,'draft':first['text']},ensure_ascii=False))
         except (ValueError,KeyError,TypeError,IndexError,AttributeError,TimeoutError,OSError): review_error='二次审校未完成，已保留未经审校的首次生成结果。'
-    return {'text':final['text'],'warning':'；'.join(x for x in [final.get('warning',''),review_error] if x),'seconds':round(time.monotonic()-t,2),'usage':[first.get('usage',{})]+([final.get('usage',{})] if audit and not review_error else []),'reviewed':audit and not review_error,'calls':1+int(audit)}
+    text=cat_degree(final['text']) if mode=='cat' else final['text']
+    return {'text':text,'warning':'；'.join(x for x in [final.get('warning',''),review_error] if x),'seconds':round(time.monotonic()-t,2),'usage':[first.get('usage',{})]+([final.get('usage',{})] if audit and not review_error else []),'reviewed':audit and not review_error,'calls':1+int(audit)}
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
@@ -131,7 +143,7 @@ def main():
         if a.port and e.errno in (48,98,10048):
             print(f'端口 {a.port} 已占用，自动选择可用端口。',flush=True); server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
         else: raise
-    url=f'http://127.0.0.1:{server.server_port}'; print('DragonLang V4.1  '+url,flush=True)
+    url=f'http://127.0.0.1:{server.server_port}'; print('DragonLang V4.2  '+url,flush=True)
     if not a.no_browser: webbrowser.open(url)
     try: server.serve_forever()
     except KeyboardInterrupt: pass
