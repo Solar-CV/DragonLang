@@ -32,6 +32,13 @@ const element=id=>document.getElementById(id);
 const specs=ctx.modeSpecs();
 assert.equal(element('browserConsent').hidden,false);
 const source=element('directionIn').textContent;
+assert.equal(source,'我很喜欢你。');
+const firstSample={
+ dragon:/我很喜欢你，.*你是否喜欢我/,
+ fish:/我很喜欢你。这五个字/,
+ cat:/本喵极其喜欢你，像猫咪.*又像星星.*喵。$/,
+ grok:/本小姐很喜欢你。.*才、才不说第二遍/
+};
 for(const button of voices){
  button.onclick();
  assert.equal(element('mode').value,button.dataset.voice);
@@ -39,7 +46,7 @@ for(const button of voices){
  assert.equal(button['aria-pressed'],'true');
  assert.equal(voices.filter(b=>b['aria-pressed']==='true').length,1);
  assert.equal(element('raw').value,'');
- if(button.dataset.voice==='cat')assert.match(element('directionOut').textContent,/本喵做了一道极其香的菜喵/);
+ assert.match(element('directionOut').textContent,firstSample[button.dataset.voice]);
 }
 element('nextExample').onclick();
 assert.notEqual(element('directionIn').textContent,source);
